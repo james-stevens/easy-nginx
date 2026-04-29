@@ -26,15 +26,30 @@ awk '{
 		dst=x[1]
 		} else dst = $3
 
-	if (($1=="X")||($1=="P")) {
+	if (($1=="X")||($1=="P")||($1=="W")) {
 		printf "\tserver {\n\t\tlisten 443 ssl;\n"
 		for(l=4;l<=NF;l++) printf "\t\tserver_name %s;\n",$l
 		print "\t\tlocation / {"
 		printf "\t\t\tproxy_pass %s;\n",dst
-		if ($1=="P") {
-			print "\t\tproxy_set_header Host            $host;"
-			print "\t\tproxy_set_header X-Forwarded-For $remote_addr;"
+
+		if ($1=="W") {
+			print "\t\t\tproxy_set_header Host $host;"
+			print "\t\t\tproxy_set_header X-Real-IP $remote_addr;"
+			print "\t\t\tproxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;"
+			print "\t\t\tproxy_set_header X-Forwarded-Proto $scheme;"
+			print "\t\t\t# === WebSocket support - THIS IS THE KEY PART ==="
+			print "\t\t\tproxy_http_version 1.1;"
+			print "\t\t\tproxy_set_header Upgrade $http_upgrade;"
+			print "\t\t\tproxy_set_header Connection \"upgrade\";"
+			print "\t\t\tproxy_read_timeout 86400;"
+			print "\t\t\tproxy_send_timeout 86400;"
 			}
+
+		if ($1=="P") {
+			print "\t\t\tproxy_set_header Host            $host;"
+			print "\t\t\tproxy_set_header X-Forwarded-For $remote_addr;"
+			}
+
 		printf "\t\t}\n"
 		printf "\t\tssl_certificate /run/nginx/ca/%s.pem;\n",$2
 		printf "\t\tssl_certificate_key /run/nginx/ca/%s.pem;\n",$2
