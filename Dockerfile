@@ -19,6 +19,7 @@ RUN ln -s /dev/shm /var/log/nginx
 RUN ln -s /dev/shm /run/nginx
 RUN ln -s /run/nginx/ca /etc/nginx/ca
 RUN ln -s /run/nginx/proxy.conf /etc/nginx/proxy.conf
+RUN ln -s /run/nginx/ssl.conf /etc/nginx/ssl.conf
 
 COPY nginx /usr/local/nginx
 COPY root_crontab /etc/crontabs/root
