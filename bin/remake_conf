@@ -32,6 +32,7 @@ awk 'function make_ssl(domain) {
 
 	if (($1=="X")||($1=="P")||($1=="W")) {
 		printf "\tserver {\n\t\tlisten 443 ssl;\n"
+		printf "\t\thttp2 on;\n"
 		for(l=4;l<=NF;l++) printf "\t\tserver_name %s;\n",$l
 		print "\t\tlocation / {"
 		printf "\t\t\tproxy_pass %s;\n",dst
