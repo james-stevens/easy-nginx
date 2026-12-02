@@ -52,6 +52,7 @@ awk 'function make_ssl(domain) {
 		if ($1=="P") {
 			print "\t\t\tproxy_set_header Host            $host;"
 			print "\t\t\tproxy_set_header X-Forwarded-For $remote_addr;"
+			print "\t\tproxy_set_header X-Forwarded-Proto $scheme;"
 			}
 
 
