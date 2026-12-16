@@ -1,0 +1,112 @@
+#! /bin/sh
+
+dst="/run/nginx/proxy.conf"
+src="/opt/data/etc/nginx.yaml"
+if test "$1"; then src="$1"; fi
+
+if ! test -f ${src}; then touch ${dst}; exit 0; fi
+rm -f ${dst}.tmp
+
+yq -o p --properties-separator "|" --properties-array-brackets ${src} | sort | awk '!/^#/ {
+    x=index($0,"|");
+    if (x > 0) {
+        v = substr($0,x+1)
+        t = substr($0,1,x-1)
+        if (t != "") vals[t] = v
+        }
+    }
+	function make_ssl(domain) {
+		printf "\t\tssl_certificate /run/nginx/ca/%s.pem;\n",domain
+		printf "\t\tssl_certificate_key /run/nginx/ca/%s.pem;\n",domain
+	}
+	END {
+		n = 0;
+		for (x in vals) {
+			v = vals[x]
+			idx = index(x,".addr")
+			if (idx > 0) {
+				pfx = substr(x,1,index(x,"]")+1)
+				pfxs[pfx] = 1
+				}
+			}
+
+			for(pfx in pfxs) {
+				if (!(pfx "sites[0]" in vals)) {
+					printf "ERROR: Missing `sites` for `%s`\n",pfx
+					continue;
+					}
+				dot = index(pfx,".")
+				dom = substr(pfx,dot+1,index(pfx,"[")-dot-1)
+				fn = substr(pfx,1,dot-1);
+				delete this_v
+				for(itm in vals) if (index(itm,pfx)==1) {
+					tag = substr(itm,length(pfx)+1)
+					v = vals[itm]
+					if ((index(tag,"sites[")==1)&&(index(v,".")==0)) v = v "." dom
+					this_v[tag] = v
+					}
+			
+				fqdn = this_v["sites[0]"]
+				if (index(fqdn,".")==0) fqdn = fqdn "." dom
+
+				dst = "http://" this_v["addr"] "/"
+				if ("addr[0]" in this_v) {
+					name = fqdn
+					gsub("[.]","_",name)
+					print "\nupstream",name,"{"
+					for(itm in this_v) if (index(itm,"addr[")==1)
+						printf "\tserver %s;\n",this_v[itm]
+					print "\t}\n"
+					pth = this_v["path"];
+					if (pth=="") pth="/";
+					dst = "http://" name pth
+					}
+
+				if ((fn=="X")||(fn=="proxy")||(fn=="websock")) {
+					printf "\tserver {\n\t\tlisten 443 ssl;\n"
+					printf "\t\thttp2 on;\n"
+
+					for(itm in this_v) if (index(itm,"sites[")==1)
+						printf "\t\tserver_name %s;\n",this_v[itm]
+
+					print "\t\tlocation / {"
+					printf "\t\t\tproxy_pass %s;\n",dst
+
+					if (fn=="websock") {
+						print "\t\t\tproxy_set_header Host $host;"
+						print "\t\t\tproxy_set_header X-Real-IP $remote_addr;"
+						print "\t\t\tproxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;"
+						print "\t\t\tproxy_set_header X-Forwarded-Proto $scheme;"
+						print "\t\t\t# === WebSocket support - THIS IS THE KEY PART ==="
+						print "\t\t\tproxy_http_version 1.1;"
+						print "\t\t\tproxy_set_header Upgrade $http_upgrade;"
+						print "\t\t\tproxy_set_header Connection \"upgrade\";"
+						print "\t\t\tproxy_read_timeout 86400;"
+						print "\t\t\tproxy_send_timeout 86400;"
+						}
+
+					if (fn=="proxy") {
+						print "\t\t\tproxy_set_header Host            $host;"
+						print "\t\t\tproxy_set_header X-Forwarded-For $remote_addr;"
+						print "\t\tproxy_set_header X-Forwarded-Proto $scheme;"
+						}
+
+
+					printf "\t\t}\n"
+					make_ssl(dom);
+					print "\t}"
+					}
+
+				if (fn=="redirect") {
+					printf "\tserver {\n\t\tlisten 443 ssl;\n"
+					printf "\t\thttp2 on;\n"
+					for(itm in this_v) if (index(itm,"sites[")==1)
+						printf "\t\tserver_name %s;\n",this_v[itm]
+					printf "\t\treturn 301 %s;\n",dst
+					make_ssl($2);
+					print "\t}"
+					}
+				}
+		}' > ${dst}.tmp
+
+mv ${dst}.tmp ${dst}
