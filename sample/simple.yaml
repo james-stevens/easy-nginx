@@ -1,0 +1,19 @@
+# https://www.example.com/ is proxied & load-balanced to http://192.168.10.20/ & http://192.168.20.20/
+# https://www.example.net/ and https://example.net/ is proxied to http://192.168.10.10/
+# https://docs.example.net/ is proxied to http://192.168.10.12/docs/
+
+# `proxy` - keyword
+# `example.com` & `example.net` PEM files to use & domain suffix
+# `www` label - where a "." is absent domain suffix is added
+# simplest - <label> : <addr> | [<addr1>,<addr2>]
+
+proxy:
+  example.com:
+    www: [ 192.168.10.20, 192.168.20.20 ]
+  example.net:
+    www:
+      addr: 192.168.10.10
+      also: [.]
+    docs:
+      addr: 192.168.10.12
+      path: /docs/
