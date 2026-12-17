@@ -1,0 +1,131 @@
+#! /bin/sh
+
+pems_dir="/run/nginx/ca"
+dst="/run/nginx/proxy.conf"
+src="/opt/data/etc/nginx.yaml"
+if test "$1"; then src="$1"; fi
+
+if ! test -f ${src}; then touch ${dst}; exit 0; fi
+rm -f ${dst}.tmp
+
+awk '!/^$/&&!/^#/{
+	i=index($0,":");
+	pre=substr($0,1,i-1);
+	 gsub("[.]","+",pre);
+	 print pre substr($0,i)
+	 }' ${src} | yq -o p --properties-separator "|" --properties-array-brackets | \
+awk '!/^#/ {
+    x=index($0,"|");
+    if (x <= 0) nextline;
+	v = substr($0,x+1)
+	t = substr($0,1,x-1)
+	if (t == "") nextline;
+	vals[t] = v
+	n = split(t,a,".");
+	pos = index(a[3],"[");
+	if (pos>0) last=substr(a[3],1,pos-1); else last=a[3];
+	pfxs[sprintf("%s.%s.%s",a[1],a[2],last)] = "Y"
+    }
+	function make_ssl(domain) {
+		printf "    ssl_certificate /run/nginx/ca/%s.pem;\n",domain
+		printf "    ssl_certificate_key /run/nginx/ca/%s.pem;\n",domain
+	}
+	END {
+		pems_dir="'"${pems_dir}"'"
+		while (("cd " pems_dir "; ls *.pem" | getline)>0)
+			pems[substr($0,1,length($0)-4)] = "Y"
+
+		n = 0;
+		for(pfx in pfxs) {
+			split(pfx,a,".");
+			dom = a[2]; gsub("+",".",dom);
+			if (!(dom in pems)) {
+				print "ERROR: no pem for '" dom "'"
+				continue;
+				}
+
+			fn = a[1];
+			fqdn = a[3]; gsub("+",".",fqdn);
+			if (index(fqdn,".")==0) fqdn = fqdn "." dom
+
+			print ""
+			delete sites
+			delete addrs
+			n_addr = 0; n_site = 0;
+			sites[n_site++] = fqdn;
+
+			if (pfx in vals) addrs[n_addr++] = vals[pfx]
+			if ((pfx ".addr") in vals) addrs[n_addr++] = vals[pfx ".addr"]
+
+			if ((pfx "[0]") in vals)
+				for(l=0;(pfx "[" l "]") in vals;l++) addrs[n_addr++] = vals[pfx "[" l "]"]
+
+			if ((pfx ".addr[0]") in vals)
+				for(l=0;(pfx ".addr[" l "]") in vals;l++) addrs[n_addr++] = vals[pfx ".addr[" l "]"]
+
+			if ((pfx ".also[0]") in vals)
+				for(l=0;(pfx ".also[" l "]") in vals;l++) {
+					v = vals[pfx ".also[" l "]"]
+					if (v == ".") v = dom
+					if (index(v,".")==0) v = v "." dom
+					sites[n_site++] = v;
+					}
+
+			if (n_addr > 1) {
+				name = fqdn
+				gsub("[.]","_",name)
+				print "\nupstream",name,"{"
+				for(l=0;l<n_addr;l++) printf "    server %s;\n",addrs[l]
+				print "    }\n"
+				if ((pfx ".path") in vals) path = vals[pfx ".path"]; else path="/";
+				dst = "http://" name path
+				}
+			else dst = "http://" addrs[0] "/"
+
+			if ((fn=="X")||(fn=="proxy")||(fn=="websock")) {
+				printf "server {\n    listen 443 ssl;\n"
+				printf "    http2 on;\n"
+
+				for(l=0;l<n_site;l++)
+					printf "    server_name %s;\n",sites[l]
+
+				print "    location / {"
+				printf "        proxy_pass %s;\n",dst
+
+				if (fn=="websock") {
+					print "        proxy_set_header Host $host;"
+					print "        proxy_set_header X-Real-IP $remote_addr;"
+					print "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;"
+					print "        proxy_set_header X-Forwarded-Proto $scheme;"
+					print "        # === WebSocket support - THIS IS THE KEY PART ==="
+					print "        proxy_http_version 1.1;"
+					print "        proxy_set_header Upgrade $http_upgrade;"
+					print "        proxy_set_header Connection \"upgrade\";"
+					print "        proxy_read_timeout 86400;"
+					print "        proxy_send_timeout 86400;"
+					}
+
+				if (fn=="proxy") {
+					print "        proxy_set_header Host            $host;"
+					print "        proxy_set_header X-Forwarded-For $remote_addr;"
+					print "        proxy_set_header X-Forwarded-Proto $scheme;"
+					}
+
+				printf "        }\n"
+				make_ssl(dom);
+				print "}"
+				}
+
+			if (fn=="redirect") {
+				printf "server {\n    listen 443 ssl;\n"
+				printf "    http2 on;\n"
+				for(l=0;l<n_site;l++)
+					printf "    server_name %s;\n",sites[l]
+				printf "    return 301 %s;\n",dst
+				make_ssl(dom);
+				print "}"
+				}
+			}
+		}' > ${dst}.tmp
+
+mv ${dst}.tmp ${dst}

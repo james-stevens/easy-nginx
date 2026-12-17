@@ -9,6 +9,7 @@ RUN addgroup -g 850 -S nginx
 RUN adduser -u 850 -S -h /dev/null -G nginx nginx
 
 RUN apk add nginx
+RUN apk add yq
 
 RUN rm -r /run
 RUN ln -s /dev/shm /run

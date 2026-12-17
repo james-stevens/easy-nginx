@@ -1,16 +1,16 @@
 #! /bin/sh
 
 cp -a /usr/local/nginx/ /run
-mkdir /run/nginx/ca
+mkdir -p /run/nginx/ca
 chmod 700 /run/nginx
 chown -R nginx: /run/nginx
 
-mkdir /opt/data/htdocs
+mkdir -p /opt/data/htdocs
 chown -R nginx: /opt/data/htdocs
 chmod 755 /opt/data/htdocs
 
 /usr/local/bin/update_pems
-/usr/local/bin/remake_conf
+/usr/local/bin/remake_yaml_conf
 
 . /usr/local/bin/set_conf
 
