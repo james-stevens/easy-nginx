@@ -1,7 +1,6 @@
 #! /bin/sh
 
-/usr/local/bin/remake_yaml_conf
-
+/usr/local/bin/remake_conf
 . /usr/local/bin/set_conf
 
 if nginx -t -c ${conf}

@@ -10,7 +10,7 @@ chown -R nginx: /opt/data/htdocs
 chmod 755 /opt/data/htdocs
 
 /usr/local/bin/update_pems
-/usr/local/bin/remake_yaml_conf
+/usr/local/bin/remake_conf
 
 . /usr/local/bin/set_conf
 

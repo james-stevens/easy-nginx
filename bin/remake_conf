@@ -1,78 +1,18 @@
 #! /bin/sh
 
 dst="/run/nginx/proxy.conf"
-src="/opt/data/etc/nginx.input"
+flat_conf="/opt/data/etc/nginx.input"
+yaml_conf="/opt/data/etc/nginx.yaml"
+tmp="${dst}.tmp"
+rm -f ${tmp}
+touch ${tmp}
 
-if ! test -f ${src}; then touch ${dst}; exit 0; fi
-if test -f ${dst} -a ! ${src} -nt ${dst}; then exit 0; fi
+if test -f "${yaml_conf}"
+	then
+		/usr/local/bin/remake_yaml_conf ${yaml_conf} > ${tmp}
+elif test -f "${flat_conf}"
+	then
+		/usr/local/bin/remake_flat_conf ${flat_conf} > ${tmp}
+	fi
 
-rm -f ${dst}.tmp
-
-
-{
-awk '{
-    if (index($3,"|") > 0) {
-		n = split($3,x,"|");
-		un = split(x[1],ux,"/")
-		printf("upstream %s {\n",ux[3])
-		for(l=2;l<=n;l++) printf("\tserver %s;\n",x[l])
-		print("\t}\n")
-		}
-	}' ${src}
-
-awk 'function make_ssl(domain) {
-		printf "\t\tssl_certificate /run/nginx/ca/%s.pem;\n",domain
-		printf "\t\tssl_certificate_key /run/nginx/ca/%s.pem;\n",domain
-	}
-	{
-	if (index($3,"|") > 0) {
-		n = split($3,x,"|");
-		dst=x[1]
-		} else dst = $3
-
-	if (($1=="X")||($1=="P")||($1=="W")) {
-		printf "\tserver {\n\t\tlisten 443 ssl;\n"
-		printf "\t\thttp2 on;\n"
-		for(l=4;l<=NF;l++) printf "\t\tserver_name %s;\n",$l
-		print "\t\tlocation / {"
-		printf "\t\t\tproxy_pass %s;\n",dst
-
-		if ($1=="W") {
-			print "\t\t\tproxy_set_header Host $host;"
-			print "\t\t\tproxy_set_header X-Real-IP $remote_addr;"
-			print "\t\t\tproxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;"
-			print "\t\t\tproxy_set_header X-Forwarded-Proto $scheme;"
-			print "\t\t\t# === WebSocket support - THIS IS THE KEY PART ==="
-			print "\t\t\tproxy_http_version 1.1;"
-			print "\t\t\tproxy_set_header Upgrade $http_upgrade;"
-			print "\t\t\tproxy_set_header Connection \"upgrade\";"
-			print "\t\t\tproxy_read_timeout 86400;"
-			print "\t\t\tproxy_send_timeout 86400;"
-			}
-
-		if ($1=="P") {
-			print "\t\t\tproxy_set_header Host            $host;"
-			print "\t\t\tproxy_set_header X-Forwarded-For $remote_addr;"
-			print "\t\tproxy_set_header X-Forwarded-Proto $scheme;"
-			}
-
-
-		printf "\t\t}\n"
-		make_ssl($2);
-		print "\t}"
-		}
-
-	if ($1=="R") {
-		printf "\tserver {\n\t\tlisten 443 ssl;\n"
-		printf "\t\thttp2 on;\n"
-		for(l=4;l<=NF;l++) printf "\t\tserver_name %s;\n",$l
-		printf "\t\treturn 301 %s;\n",dst
-		make_ssl($2);
-		print "\t}"
-		}
-
-	}' ${src}
-
-} > ${dst}.tmp
-
-mv ${dst}.tmp ${dst}
+mv ${tmp} ${dst}
