@@ -68,16 +68,16 @@ awk '!/^#/ {
 					sites[n_site++] = v;
 					}
 
+			if ((pfx ".path") in vals) path = vals[pfx ".path"]; else path="/";
 			if (n_addr > 1) {
 				name = fqdn
 				gsub("[.]","_",name)
 				print "\nupstream",name,"{"
 				for(l=0;l<n_addr;l++) printf "    server %s;\n",addrs[l]
 				print "    }\n"
-				if ((pfx ".path") in vals) path = vals[pfx ".path"]; else path="/";
 				dst = "http://" name path
 				}
-			else dst = "http://" addrs[0] "/"
+			else dst = "http://" addrs[0] path
 
 			if ((fn=="X")||(fn=="proxy")||(fn=="websock")) {
 				printf "server {\n    listen 443 ssl;\n"
